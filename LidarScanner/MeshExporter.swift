@@ -1,0 +1,160 @@
+import ARKit
+import simd
+
+enum ExportFormat: String, CaseIterable, Identifiable {
+    case obj = "OBJ"
+    case ply = "PLY"
+    var id: String { rawValue }
+    var fileExtension: String { rawValue.lowercased() }
+}
+
+/// Converte le ARMeshAnchor in un unico file OBJ (testo) o PLY (binario), in coordinate mondo e in metri.
+/// - OBJ: Y in alto, come ARKit (l'importer OBJ di Blender converte da solo, impostazioni di default).
+/// - PLY: convertito a Z in alto, come Blender (l'importer PLY non converte).
+enum MeshExporter {
+    struct MeshData {
+        var positions: [SIMD3<Float>] = []
+        var normals: [SIMD3<Float>] = []
+        var faces: [SIMD3<UInt32>] = []
+    }
+
+    static func export(anchors: [ARMeshAnchor], format: ExportFormat) throws -> URL {
+        let mesh = collect(anchors)
+        let url = try makeURL(ext: format.fileExtension)
+        switch format {
+        case .obj: try writeOBJ(mesh, to: url)
+        case .ply: try writePLY(mesh, to: url)
+        }
+        return url
+    }
+
+    // MARK: - Lettura buffer ARKit
+
+    static func collect(_ anchors: [ARMeshAnchor]) -> MeshData {
+        var data = MeshData()
+        for anchor in anchors {
+            let geometry = anchor.geometry
+            let transform = anchor.transform
+            let base = UInt32(data.positions.count)
+
+            let vertices = geometry.vertices
+            let normals = geometry.normals
+            data.positions.reserveCapacity(data.positions.count + vertices.count)
+            for i in 0..<vertices.count {
+                let v = read3(vertices, i)
+                let w = transform * SIMD4<Float>(v, 1)
+                data.positions.append(SIMD3(w.x, w.y, w.z))
+
+                if i < normals.count {
+                    let n = read3(normals, i)
+                    let wn = transform * SIMD4<Float>(n, 0)
+                    data.normals.append(simd_normalize(SIMD3(wn.x, wn.y, wn.z)))
+                } else {
+                    data.normals.append(SIMD3(0, 1, 0))
+                }
+            }
+
+            let faces = geometry.faces
+            guard faces.indexCountPerPrimitive == 3 else { continue }
+            let pointer = faces.buffer.contents()
+            for f in 0..<faces.count {
+                let start = pointer.advanced(by: f * 3 * faces.bytesPerIndex)
+                let a, b, c: UInt32
+                if faces.bytesPerIndex == 4 {
+                    let p = start.assumingMemoryBound(to: UInt32.self)
+                    (a, b, c) = (p[0], p[1], p[2])
+                } else {
+                    let p = start.assumingMemoryBound(to: UInt16.self)
+                    (a, b, c) = (UInt32(p[0]), UInt32(p[1]), UInt32(p[2]))
+                }
+                data.faces.append(SIMD3(a + base, b + base, c + base))
+            }
+        }
+        return data
+    }
+
+    private static func read3(_ source: ARGeometrySource, _ index: Int) -> SIMD3<Float> {
+        let p = source.buffer.contents()
+            .advanced(by: source.offset + source.stride * index)
+            .assumingMemoryBound(to: Float.self)
+        return SIMD3(p[0], p[1], p[2])
+    }
+
+    // MARK: - File
+
+    private static func makeURL(ext: String) throws -> URL {
+        let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                               appropriateFor: nil, create: true)
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyyMMdd_HHmmss"
+        return docs.appendingPathComponent("Scan_\(formatter.string(from: Date())).\(ext)")
+    }
+
+    private static func writeOBJ(_ mesh: MeshData, to url: URL) throws {
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+
+        var chunk = "# LidarScanner\no Scan\n"
+        chunk.reserveCapacity(1 << 20)
+        func flushIfNeeded(force: Bool = false) throws {
+            if force || chunk.utf8.count > (1 << 20) {
+                try handle.write(contentsOf: Data(chunk.utf8))
+                chunk.removeAll(keepingCapacity: true)
+            }
+        }
+
+        for p in mesh.positions {
+            chunk += "v \(p.x) \(p.y) \(p.z)\n"
+            try flushIfNeeded()
+        }
+        for n in mesh.normals {
+            chunk += "vn \(n.x) \(n.y) \(n.z)\n"
+            try flushIfNeeded()
+        }
+        for f in mesh.faces {
+            let a = f.x + 1, b = f.y + 1, c = f.z + 1 // OBJ è 1-based
+            chunk += "f \(a)//\(a) \(b)//\(b) \(c)//\(c)\n"
+            try flushIfNeeded()
+        }
+        try flushIfNeeded(force: true)
+    }
+
+    private static func writePLY(_ mesh: MeshData, to url: URL) throws {
+        var data = Data()
+        let header = """
+        ply
+        format binary_little_endian 1.0
+        comment LidarScanner (Z up, metri)
+        element vertex \(mesh.positions.count)
+        property float x
+        property float y
+        property float z
+        property float nx
+        property float ny
+        property float nz
+        element face \(mesh.faces.count)
+        property list uchar int vertex_indices
+        end_header
+
+        """
+        data.append(Data(header.utf8))
+        data.reserveCapacity(data.count + mesh.positions.count * 24 + mesh.faces.count * 13)
+
+        func append<T>(_ value: T) {
+            withUnsafeBytes(of: value) { data.append(contentsOf: $0) }
+        }
+
+        // ARKit (Y su, -Z avanti) -> Blender (Z su): (x, y, z) -> (x, -z, y)
+        for i in 0..<mesh.positions.count {
+            let p = mesh.positions[i], n = mesh.normals[i]
+            append(p.x); append(-p.z); append(p.y)
+            append(n.x); append(-n.z); append(n.y)
+        }
+        for f in mesh.faces {
+            append(UInt8(3))
+            append(Int32(f.x)); append(Int32(f.y)); append(Int32(f.z))
+        }
+        try data.write(to: url, options: .atomic)
+    }
+}
