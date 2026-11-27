@@ -23,6 +23,12 @@ final class ScanController: NSObject, ObservableObject, ARSessionDelegate {
 
     private var meshAnchors: [UUID: ARMeshAnchor] = [:]
 
+    // Fotogrammi per i colori della mesh
+    private var keyframes: [ColorKeyframe] = []
+    private var lastKeyframeTransform: simd_float4x4?
+    private var lastKeyframeTime: TimeInterval = 0
+    private static let maxKeyframes = 200
+
     static var isSupported: Bool {
         ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)
     }
@@ -38,6 +44,9 @@ final class ScanController: NSObject, ObservableObject, ARSessionDelegate {
         let config = ARWorldTrackingConfiguration()
         config.sceneReconstruction = .mesh
         config.environmentTexturing = .none
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+            config.frameSemantics.insert(.sceneDepth) // serve per capire se un punto è coperto
+        }
         return config
     }
 
@@ -68,6 +77,9 @@ final class ScanController: NSObject, ObservableObject, ARSessionDelegate {
 
     func reset() {
         meshAnchors.removeAll()
+        keyframes.removeAll()
+        lastKeyframeTransform = nil
+        lastKeyframeTime = 0
         refreshStats()
         arView.session.run(makeConfiguration(), options: [.resetTracking, .removeExistingAnchors])
         isScanning = true
@@ -75,6 +87,7 @@ final class ScanController: NSObject, ObservableObject, ARSessionDelegate {
 
     func export(format: ExportFormat) {
         let anchors = Array(meshAnchors.values)
+        let frames = keyframes
         guard !anchors.isEmpty else {
             errorMessage = "Nessuna mesh da esportare: scansiona prima qualcosa."
             return
@@ -82,7 +95,7 @@ final class ScanController: NSObject, ObservableObject, ARSessionDelegate {
         isExporting = true
         Task.detached(priority: .userInitiated) {
             do {
-                let url = try MeshExporter.export(anchors: anchors, format: format)
+                let url = try MeshExporter.export(anchors: anchors, keyframes: frames, format: format)
                 await MainActor.run {
                     self.isExporting = false
                     self.exportedFile = ExportedFile(url: url)
@@ -94,6 +107,35 @@ final class ScanController: NSObject, ObservableObject, ARSessionDelegate {
                 }
             }
         }
+    }
+
+    // MARK: - Fotogrammi per i colori
+
+    /// Tiene un fotogramma ogni volta che la camera si è spostata o girata abbastanza.
+    private func considerKeyframe(_ frame: ARFrame) {
+        guard isScanning else { return }
+        guard case .normal = frame.camera.trackingState else { return }
+        guard frame.timestamp - lastKeyframeTime > 0.3 else { return }
+
+        let transform = frame.camera.transform
+        if let last = lastKeyframeTransform {
+            let position = SIMD3(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
+            let lastPosition = SIMD3(last.columns.3.x, last.columns.3.y, last.columns.3.z)
+            let forward = simd_normalize(SIMD3(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z))
+            let lastForward = simd_normalize(SIMD3(last.columns.2.x, last.columns.2.y, last.columns.2.z))
+            let moved = simd_distance(position, lastPosition)
+            let angle = acos(min(1, max(-1, simd_dot(forward, lastForward))))
+            guard moved > 0.15 || angle > 0.2 else { return } // 15 cm o circa 11°
+        }
+
+        guard let keyframe = ColorSampler.makeKeyframe(from: frame) else { return }
+        keyframes.append(keyframe)
+        if keyframes.count > Self.maxKeyframes {
+            // dimezza tenendo fotogrammi distribuiti su tutta la scansione
+            keyframes = keyframes.enumerated().filter { $0.offset % 2 == 0 }.map { $0.element }
+        }
+        lastKeyframeTransform = transform
+        lastKeyframeTime = frame.timestamp
     }
 
     // MARK: - Statistiche
@@ -133,6 +175,10 @@ final class ScanController: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     // MARK: - ARSessionDelegate (chiamato sulla main queue)
+
+    nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        MainActor.assumeIsolated { self.considerKeyframe(frame) }
+    }
 
     nonisolated func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
         let meshes = anchors.compactMap { $0 as? ARMeshAnchor }

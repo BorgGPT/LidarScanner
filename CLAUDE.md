@@ -16,7 +16,18 @@ App iOS (SwiftUI + ARKit/RealityKit) per scansione 3D con LiDAR ed export OBJ/PL
   i metodi sono `nonisolated` + `MainActor.assumeIsolated`), tiene un dizionario di ARMeshAnchor.
 - `MeshExporter`: legge i buffer Metal delle ARMeshAnchor, porta i vertici in coordinate mondo,
   scrive OBJ (Y su) o PLY binario (convertito Z su).
-- `ContentView`: UI, foglio di condivisione per il file esportato.
+  Con `.sceneDepth` attivo tiene fino a 200 fotogrammi ridotti (`ColorKeyframe`, 256x192 RGB + profondità)
+  per colorare la mesh all'export.
+- `ColorSampler`: crea i fotogrammi (YCbCr → RGB) e proietta ogni vertice nei fotogrammi più recenti,
+  scartando quelli in cui la profondità dice che è coperto.
+- `MeshExporter`: legge i buffer Metal delle ARMeshAnchor, porta i vertici in coordinate mondo,
+  scrive OBJ (Y su, colori `v x y z r g b`) o PLY binario (convertito Z su, colori uchar).
+- `ObjectCaptureController`: modalità Oggetto. ObjectCaptureSession letta a intervalli (poll 200 ms),
+  a `.completed` la sessione va rilasciata e parte PhotogrammetrySession → USDZ in Documents.
+  Foto e checkpoint stanno in una cartella temporanea, cancellata alla fine.
+- `ContentView`: selettore Ambiente/Oggetto (bloccato durante cattura e ricostruzione); passando a Oggetto
+  la sessione AR dell'ambiente viene messa in pausa prima, perché la camera è una sola.
 
 ## Stato
-v0.1 scritta senza compilazione locale: la prima build CI potrebbe richiedere piccole correzioni.
+- v0.1 (ambiente, senza colori) compilata in CI e provata dall'utente su iPhone 18 Pro Max: funziona.
+- v0.2 (modalità Oggetto + colori ambiente) scritta senza compilazione locale.

@@ -8,7 +8,8 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     var fileExtension: String { rawValue.lowercased() }
 }
 
-/// Converte le ARMeshAnchor in un unico file OBJ (testo) o PLY (binario), in coordinate mondo e in metri.
+/// Converte le ARMeshAnchor in un unico file OBJ (testo) o PLY (binario), in coordinate mondo e in metri,
+/// con un colore per vertice preso dai fotogrammi della camera.
 /// - OBJ: Y in alto, come ARKit (l'importer OBJ di Blender converte da solo, impostazioni di default).
 /// - PLY: convertito a Z in alto, come Blender (l'importer PLY non converte).
 enum MeshExporter {
@@ -16,10 +17,12 @@ enum MeshExporter {
         var positions: [SIMD3<Float>] = []
         var normals: [SIMD3<Float>] = []
         var faces: [SIMD3<UInt32>] = []
+        var colors: [SIMD3<UInt8>] = []
     }
 
-    static func export(anchors: [ARMeshAnchor], format: ExportFormat) throws -> URL {
-        let mesh = collect(anchors)
+    static func export(anchors: [ARMeshAnchor], keyframes: [ColorKeyframe], format: ExportFormat) throws -> URL {
+        var mesh = collect(anchors)
+        mesh.colors = ColorSampler.colors(for: mesh.positions, keyframes: keyframes)
         let url = try makeURL(ext: format.fileExtension)
         switch format {
         case .obj: try writeOBJ(mesh, to: url)
@@ -104,8 +107,10 @@ enum MeshExporter {
             }
         }
 
-        for p in mesh.positions {
-            chunk += "v \(p.x) \(p.y) \(p.z)\n"
+        // Colori nel formato esteso "v x y z r g b" (r g b da 0 a 1)
+        for i in 0..<mesh.positions.count {
+            let p = mesh.positions[i], c = mesh.colors[i]
+            chunk += "v \(p.x) \(p.y) \(p.z) \(Float(c.x) / 255) \(Float(c.y) / 255) \(Float(c.z) / 255)\n"
             try flushIfNeeded()
         }
         for n in mesh.normals {
@@ -133,13 +138,16 @@ enum MeshExporter {
         property float nx
         property float ny
         property float nz
+        property uchar red
+        property uchar green
+        property uchar blue
         element face \(mesh.faces.count)
         property list uchar int vertex_indices
         end_header
 
         """
         data.append(Data(header.utf8))
-        data.reserveCapacity(data.count + mesh.positions.count * 24 + mesh.faces.count * 13)
+        data.reserveCapacity(data.count + mesh.positions.count * 27 + mesh.faces.count * 13)
 
         func append<T>(_ value: T) {
             withUnsafeBytes(of: value) { data.append(contentsOf: $0) }
@@ -150,6 +158,8 @@ enum MeshExporter {
             let p = mesh.positions[i], n = mesh.normals[i]
             append(p.x); append(-p.z); append(p.y)
             append(n.x); append(-n.z); append(n.y)
+            let c = mesh.colors[i]
+            append(c.x); append(c.y); append(c.z)
         }
         for f in mesh.faces {
             append(UInt8(3))

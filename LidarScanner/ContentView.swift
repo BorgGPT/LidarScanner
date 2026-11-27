@@ -2,29 +2,77 @@ import SwiftUI
 import RealityKit
 import UIKit
 
+enum ScanMode: String, CaseIterable, Identifiable {
+    case ambiente = "Ambiente"
+    case oggetto = "Oggetto"
+    var id: String { rawValue }
+}
+
 struct ContentView: View {
     @StateObject private var scan = ScanController()
-    @State private var format: ExportFormat = .obj
+    @StateObject private var objectCapture = ObjectCaptureController()
+    @State private var mode: ScanMode = .ambiente
 
     var body: some View {
         if ScanController.isSupported {
-            scanner
-        } else {
-            VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle").font(.largeTitle)
-                Text("Questo dispositivo non ha il LiDAR.")
-                    .multilineTextAlignment(.center)
+            ZStack(alignment: .top) {
+                switch mode {
+                case .ambiente:
+                    RoomScanView(scan: scan)
+                case .oggetto:
+                    if ObjectCaptureController.isSupported {
+                        ObjectCaptureScreen(model: objectCapture)
+                    } else {
+                        unsupported("Questo dispositivo non supporta la cattura di oggetti.")
+                    }
+                }
+
+                Picker("Modalità", selection: Binding(
+                    get: { mode },
+                    set: { newMode in
+                        // ferma subito la sessione AR, prima che parta la cattura oggetti
+                        if newMode == .oggetto { scan.pause() }
+                        mode = newMode
+                    }
+                )) {
+                    ForEach(ScanMode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 240)
+                .padding(4)
+                .background(.ultraThinMaterial, in: Capsule())
+                .padding(.top, 4)
+                .disabled(objectCapture.isBusy)
             }
-            .padding()
+            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        } else {
+            unsupported("Questo dispositivo non ha il LiDAR.")
         }
     }
 
-    private var scanner: some View {
+    private func unsupported(_ message: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle").font(.largeTitle)
+            Text(message).multilineTextAlignment(.center)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Modalità "Ambiente": mesh del LiDAR con colori, export OBJ/PLY.
+struct RoomScanView: View {
+    @ObservedObject var scan: ScanController
+    @State private var format: ExportFormat = .obj
+
+    var body: some View {
         ZStack {
             ARViewContainer(arView: scan.arView)
                 .ignoresSafeArea()
 
             VStack {
+                Spacer().frame(height: 52) // spazio per il selettore di modalità
                 statusPanel
                 Spacer()
                 controls
@@ -37,13 +85,8 @@ struct ContentView: View {
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
         }
-        .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
-            scan.start()
-        }
-        .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
+        .onAppear { scan.start() }
+        .onDisappear { scan.pause() } // la camera serve alla modalità Oggetto
         .sheet(item: $scan.exportedFile) { file in
             ShareSheet(items: [file.url])
         }
