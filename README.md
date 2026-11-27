@@ -56,6 +56,8 @@ LidarScanner/ObjectCaptureScreen.swift        UI modalità oggetto
 ```
 
 ## Prossimi passi
+- Oggetto: export anche in OBJ (con texture)
+- Flash dell'iPhone (torcia) accendibile durante la scansione, in entrambe le modalità
+- Ambiente: scansione più veloce/dettagliata
 - Ambiente: texture vere (UV) invece dei colori per vertice
-- Oggetto: export anche in OBJ
 - Ambiente: filtro per limitare l'area di scansione (bounding box)
