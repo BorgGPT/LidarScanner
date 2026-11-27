@@ -1,8 +1,10 @@
 import SwiftUI
 import RealityKit
 
-/// Modalità "Oggetto": cattura guidata con ObjectCaptureSession e ricostruzione sul telefono
-/// con PhotogrammetrySession. Il risultato è un USDZ con texture.
+/// Cattura fotografica con ObjectCaptureSession e ricostruzione sul telefono con PhotogrammetrySession.
+/// - Oggetto: rilevamento con riquadro intorno all'oggetto, l'oggetto viene separato dal resto.
+/// - Ambiente: "area mode" di iOS 18 (si salta il rilevamento), per superfici e zone senza girarci intorno.
+/// Il risultato è un USDZ con texture salvato nell'archivio.
 ///
 /// Lo stato della sessione viene letto a intervalli (poll) invece che osservato,
 /// così non dipende da come ObjectCaptureSession pubblica le sue proprietà.
@@ -12,6 +14,8 @@ final class ObjectCaptureController: ObservableObject {
         case idle, starting, ready, detecting, capturing, finishing, reconstructing, done, failed
     }
 
+    let kind: CaptureKind
+
     @Published private(set) var session: ObjectCaptureSession?
     @Published private(set) var step: Step = .idle
     @Published private(set) var shots = 0
@@ -19,15 +23,21 @@ final class ObjectCaptureController: ObservableObject {
     @Published private(set) var scanPassCompleted = false
     @Published private(set) var progress: Double = 0
     @Published private(set) var modelURL: URL?
+    @Published private(set) var torchOn = false
     @Published var errorMessage: String?
 
     static var isSupported: Bool {
         ObjectCaptureSession.isSupported && PhotogrammetrySession.isSupported
     }
 
-    /// Durante questi passaggi non si può cambiare modalità.
+    /// Durante questi passaggi non si può uscire dalla schermata.
     var isBusy: Bool {
-        step == .capturing || step == .finishing || step == .reconstructing
+        step == .finishing || step == .reconstructing
+    }
+
+    /// Passaggi in cui la camera è accesa (e il flash ha senso).
+    var cameraActive: Bool {
+        step == .starting || step == .ready || step == .detecting || step == .capturing
     }
 
     private var workDir: URL?
@@ -36,6 +46,10 @@ final class ObjectCaptureController: ObservableObject {
 
     private var imagesDir: URL? { workDir?.appendingPathComponent("Immagini", isDirectory: true) }
     private var checkpointDir: URL? { workDir?.appendingPathComponent("Checkpoint", isDirectory: true) }
+
+    init(kind: CaptureKind) {
+        self.kind = kind
+    }
 
     // MARK: - Cattura
 
@@ -50,7 +64,7 @@ final class ObjectCaptureController: ObservableObject {
         errorMessage = nil
 
         let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Oggetto-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Cattura-\(UUID().uuidString)", isDirectory: true)
         workDir = base
         guard let images = imagesDir, let checkpoint = checkpointDir else { return }
         do {
@@ -71,14 +85,26 @@ final class ObjectCaptureController: ObservableObject {
         startPolling()
     }
 
-    func startDetecting() { _ = session?.startDetecting() }
+    /// Oggetto: rileva l'oggetto e mostra il riquadro. Ambiente: parte subito la cattura (area mode).
+    func primaryAction() {
+        switch kind {
+        case .oggetto: _ = session?.startDetecting()
+        case .ambiente: session?.startCapturing()
+        }
+    }
+
     func resetDetection() { session?.resetDetection() }
     func startCapturing() { session?.startCapturing() }
     func newScanPass() { session?.beginNewScanPass() }
     func newScanPassAfterFlip() { session?.beginNewScanPassAfterFlip() }
-    func finish() { session?.finish() }
+
+    func finish() {
+        setTorch(false)
+        session?.finish()
+    }
 
     func cancel() {
+        setTorch(false)
         pollTask?.cancel()
         pollTask = nil
         reconstructionTask?.cancel()
@@ -88,6 +114,30 @@ final class ObjectCaptureController: ObservableObject {
         step = .idle
         cleanup()
     }
+
+    // MARK: - Flash
+
+    func toggleTorch() {
+        setTorch(!torchOn)
+        if torchOn != Torch.isOn {
+            torchOn = Torch.isOn
+            if !torchOn { errorMessage = "Non è stato possibile accendere il flash." }
+        }
+    }
+
+    private func setTorch(_ on: Bool) {
+        torchOn = on
+        Torch.set(on)
+    }
+
+    /// La sessione di cattura può spegnere il flash quando riconfigura la camera: lo riaccende.
+    private func keepTorch() {
+        if torchOn && cameraActive && !Torch.isOn {
+            Torch.set(true)
+        }
+    }
+
+    // MARK: - Stato della sessione
 
     private func startPolling() {
         pollTask?.cancel()
@@ -114,16 +164,19 @@ final class ObjectCaptureController: ObservableObject {
         case .completed:
             pollTask?.cancel()
             pollTask = nil
+            setTorch(false)
             session = nil // la sessione di cattura va rilasciata prima della ricostruzione
             reconstruct()
         case .failed(let error):
             pollTask?.cancel()
             pollTask = nil
+            setTorch(false)
             session = nil
             fail("Cattura non riuscita: \(error.localizedDescription)")
         @unknown default:
             break
         }
+        keepTorch()
     }
 
     /// Assegna solo se il valore cambia, per non ridisegnare la vista a ogni lettura.
@@ -140,18 +193,20 @@ final class ObjectCaptureController: ObservableObject {
         }
         let output: URL
         do {
-            output = try Self.makeOutputURL()
+            output = try ScanFiles.newModelURL(for: kind)
         } catch {
             fail("Impossibile creare il file: \(error.localizedDescription)")
             return
         }
         step = .reconstructing
         progress = 0
+        let isObject = kind == .oggetto
 
         reconstructionTask = Task { [weak self] in
             do {
                 var configuration = PhotogrammetrySession.Configuration()
                 configuration.checkpointDirectory = checkpoint
+                configuration.isObjectMaskingEnabled = isObject // negli ambienti si tiene tutto
                 let photogrammetry = try PhotogrammetrySession(input: images, configuration: configuration)
                 try photogrammetry.process(requests: [.modelFile(url: output)])
 
@@ -186,17 +241,8 @@ final class ObjectCaptureController: ObservableObject {
         }
     }
 
-    // MARK: - File
-
-    private static func makeOutputURL() throws -> URL {
-        let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
-                                               appropriateFor: nil, create: true)
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd_HHmmss"
-        return docs.appendingPathComponent("Oggetto_\(formatter.string(from: Date())).usdz")
-    }
-
     private func fail(_ message: String) {
+        setTorch(false)
         step = .failed
         errorMessage = message
         session = nil

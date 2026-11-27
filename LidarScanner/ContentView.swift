@@ -1,187 +1,76 @@
 import SwiftUI
-import RealityKit
-import UIKit
 
-enum ScanMode: String, CaseIterable, Identifiable {
-    case ambiente = "Ambiente"
-    case hd = "HD"
-    case oggetto = "Oggetto"
-    var id: String { rawValue }
-}
-
+/// Menu iniziale: la camera si accende solo dopo aver scelto cosa fare.
 struct ContentView: View {
-    @StateObject private var scan = ScanController()
-    @StateObject private var fusion = FusionController()
-    @StateObject private var objectCapture = ObjectCaptureController()
-    @State private var mode: ScanMode = .ambiente
+    @StateObject private var store = ScanStore()
+    @State private var capture: CaptureKind?
+    @State private var showArchive = false
 
     var body: some View {
-        if ScanController.isSupported {
-            ZStack(alignment: .top) {
-                switch mode {
-                case .ambiente:
-                    RoomScanView(scan: scan)
-                case .hd:
-                    if FusionController.isSupported {
-                        FusionScanView(fusion: fusion)
-                    } else {
-                        unsupported("Questo dispositivo non fornisce la profondità del LiDAR.")
-                    }
-                case .oggetto:
-                    if ObjectCaptureController.isSupported {
-                        ObjectCaptureScreen(model: objectCapture)
-                    } else {
-                        unsupported("Questo dispositivo non supporta la cattura di oggetti.")
-                    }
-                }
-
-                Picker("Modalità", selection: Binding(
-                    get: { mode },
-                    set: { newMode in
-                        // ferma subito la sessione AR della modalità che si lascia:
-                        // la camera è una sola
-                        if newMode != .ambiente { scan.pause() }
-                        if newMode != .hd { fusion.pause() }
-                        mode = newMode
-                    }
-                )) {
-                    ForEach(ScanMode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 280)
-                .padding(4)
-                .background(.ultraThinMaterial, in: Capsule())
-                .padding(.top, 4)
-                .disabled(objectCapture.isBusy || fusion.isExporting)
-            }
-            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        } else {
-            unsupported("Questo dispositivo non ha il LiDAR.")
-        }
-    }
-
-    private func unsupported(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle").font(.largeTitle)
-            Text(message).multilineTextAlignment(.center)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// Modalità "Ambiente": mesh del LiDAR con colori, export OBJ/PLY.
-struct RoomScanView: View {
-    @ObservedObject var scan: ScanController
-    @State private var format: ExportFormat = .obj
-
-    var body: some View {
-        ZStack {
-            ARViewContainer(arView: scan.arView)
-                .ignoresSafeArea()
-
-            VStack {
-                Spacer().frame(height: 52) // spazio per il selettore di modalità
-                statusPanel
+        NavigationStack {
+            VStack(spacing: 16) {
                 Spacer()
-                controls
+                Image(systemName: "cube.transparent")
+                    .font(.system(size: 64))
+                    .foregroundStyle(.tint)
+                Text("LiDAR Scan")
+                    .font(.largeTitle.bold())
+                Text("Modelli 3D con texture, ricostruiti sull'iPhone")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Spacer()
+
+                if ObjectCaptureController.isSupported {
+                    menuButton(.oggetto, subtitle: "Un oggetto su un piano: ci giri intorno, anche sotto")
+                    menuButton(.ambiente, subtitle: "Una zona o una superficie: scrivania, angolo, parete")
+                } else {
+                    Label("Questo iPhone non supporta la cattura 3D.", systemImage: "exclamationmark.triangle")
+                        .padding()
+                }
+
+                Button {
+                    showArchive = true
+                } label: {
+                    menuLabel(title: "Archivio", subtitle: "\(store.items.count) scansioni salvate",
+                              systemImage: "tray.full")
+                }
+                .buttonStyle(.bordered)
+
+                Spacer()
             }
             .padding()
-
-            if scan.isExporting {
-                ProgressView("Esportazione…")
-                    .padding()
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .navigationDestination(isPresented: $showArchive) {
+                ArchiveView(store: store)
             }
         }
-        .onAppear { scan.start() }
-        .onDisappear { scan.pause() } // la camera serve alla modalità Oggetto
-        .sheet(item: $scan.exportedFile) { file in
-            ShareSheet(items: [file.url])
-        }
-        .alert("Errore", isPresented: Binding(
-            get: { scan.errorMessage != nil },
-            set: { if !$0 { scan.errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(scan.errorMessage ?? "")
+        .onAppear { store.reload() }
+        .fullScreenCover(item: $capture, onDismiss: { store.reload() }) { kind in
+            CaptureScreen(kind: kind)
         }
     }
 
-    private var statusPanel: some View {
-        VStack(spacing: 4) {
-            Text("Blocchi: \(scan.anchorCount) · Vertici: \(scan.vertexCount.formatted())")
-                .font(.footnote.monospacedDigit())
-            if !scan.trackingMessage.isEmpty {
-                Text(scan.trackingMessage)
-                    .font(.footnote.bold())
-                    .foregroundStyle(.yellow)
-            }
+    private func menuButton(_ kind: CaptureKind, subtitle: String) -> some View {
+        Button {
+            capture = kind
+        } label: {
+            menuLabel(title: kind.title, subtitle: subtitle, systemImage: kind.systemImage)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule())
+        .buttonStyle(.borderedProminent)
     }
 
-    private var controls: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Toggle("Mostra mesh", isOn: $scan.showMesh)
-                    .toggleStyle(.button)
-                Spacer()
-                Picker("Formato", selection: $format) {
-                    ForEach(ExportFormat.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 140)
+    private func menuLabel(title: String, subtitle: String, systemImage: String) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: systemImage)
+                .font(.title)
+                .frame(width: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.title3.bold())
+                Text(subtitle).font(.caption).opacity(0.85)
             }
-
-            HStack(spacing: 12) {
-                Button {
-                    scan.reset()
-                } label: {
-                    Label("Reset", systemImage: "arrow.counterclockwise")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-
-                Button {
-                    scan.toggleScanning()
-                } label: {
-                    Label(scan.isScanning ? "Pausa" : "Riprendi",
-                          systemImage: scan.isScanning ? "pause.fill" : "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-
-                Button {
-                    scan.pause()
-                    scan.export(format: format)
-                } label: {
-                    Label("Esporta", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(scan.anchorCount == 0 || scan.isExporting)
-            }
+            Spacer()
         }
-        .padding()
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
     }
-}
-
-struct ARViewContainer: UIViewRepresentable {
-    let arView: ARView
-    func makeUIView(context: Context) -> ARView { arView }
-    func updateUIView(_ uiView: ARView, context: Context) {}
-}
-
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

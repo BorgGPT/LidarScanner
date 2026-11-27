@@ -23,10 +23,6 @@ jobs:
       - name: Genera progetto Xcode
         run: xcodegen generate
 
-      - name: Toolchain Metal
-        # da Xcode 26 il compilatore Metal è un componente a parte
-        run: xcodebuild -downloadComponent MetalToolchain || echo "Toolchain Metal non scaricata (forse già presente)"
-
       - name: Compila (senza firma)
         run: |
           set -o pipefail

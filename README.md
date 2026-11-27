@@ -1,36 +1,32 @@
 # LiDAR Scan
 
-App iOS con tre modalità, scelte dal selettore in alto:
-- **Ambiente**: mesh della stanza dal LiDAR (ARKit, ricostruzione della scena) con i colori presi dalla camera, export **OBJ** o **PLY** per Blender.
-- **HD**: la mesh la costruisce l'app sulla GPU fondendo la profondità del LiDAR (voxel da 1,5 cm), si aggiorna quasi in tempo reale, con i colori della camera. Export **OBJ** o **PLY**.
-- **Oggetto**: cattura guidata di un singolo oggetto con Object Capture di Apple, ricostruito sul telefono in un modello dettagliato **con texture** (USDZ).
+App iOS per fare modelli 3D con texture fotografiche, ricostruiti direttamente sull'iPhone
+(Object Capture di Apple: fotogrammetria aiutata dal LiDAR). All'avvio c'è un menu: la camera
+si accende solo dopo aver scelto.
 
-## Ambiente
-1. La scansione parte subito, la mesh appare sovrapposta alla camera.
-2. Giraci intorno lentamente, a 0,5–3 m di distanza. Più punti di vista = colori migliori.
-3. **Pausa** congela la scansione, **Reset** riparte da zero.
-4. Scegli OBJ o PLY e premi **Esporta** → foglio di condivisione (AirDrop, File, ecc.).
+- **Oggetto**: un oggetto su un piano. Riquadro intorno all'oggetto, ci giri intorno, puoi capovolgerlo;
+  l'oggetto viene separato dal tavolo.
+- **Ambiente**: una zona o una superficie (scrivania, angolo, parete), senza girarci intorno
+  ("area mode" di iOS 18). Si tiene tutto quello che si vede.
+- **Archivio**: tutte le catture salvate, con anteprima 3D, esportazione, rinomina ed eliminazione.
 
-## HD
-Come Ambiente, ma più dettagliata e più reattiva. La zona coperta è circa 16 x 8 x 16 m intorno al punto
-in cui parte la scansione (o l'ultimo Reset); fuori da lì non registra niente.
-Se compare "Memoria piena", esporta o fai Reset. Profondità usata: da 15 cm a 4 m.
+## Cattura
+1. Dal menu scegli **Oggetto** o **Ambiente**.
+2. Oggetto: **Rileva oggetto**, sistema il riquadro, **Avvia cattura**. Ambiente: **Avvia cattura** subito.
+3. Muoviti lentamente: le foto si scattano da sole. Il pulsante in alto a destra accende il **flash**.
+4. A fine giro: **Altro giro**, **Fine** (e per gli oggetti **Capovolgi e continua**).
+5. La ricostruzione dura qualche minuto: tieni l'app aperta. Il modello finisce da solo nell'archivio.
 
-## Oggetto
-1. Metti l'oggetto su un piano libero, con luce uniforme, e inquadralo al centro.
-2. **Rileva oggetto**, sistema il riquadro intorno all'oggetto, poi **Avvia cattura**.
-3. Giraci intorno lentamente: le foto si scattano da sole.
-4. A fine giro: **Capovolgi e continua** (per fotografare anche sotto), **Altro giro** oppure **Fine**.
-5. La ricostruzione dura qualche minuto: tieni l'app aperta. Poi **Anteprima** o **Esporta**.
-
-Tutti i file restano anche in File → Sul mio iPhone → LiDAR Scan.
+## Archivio
+- Tocca una scansione per l'anteprima 3D (si può anche vedere in AR).
+- Tieni premuto: **Esporta USDZ**, **Esporta OBJ + texture (zip)**, **Rinomina**, **Elimina**.
+- I file stanno anche in File → Sul mio iPhone → LiDAR Scan, nelle cartelle `Oggetti` e `Ambienti`.
+  Le scansioni LiDAR delle versioni 0.1–0.3 restano visibili in "Vecchie scansioni LiDAR".
 
 ## In Blender
-- **OBJ** (ambiente e HD): File → Import → Wavefront (.obj), impostazioni di default (Y su → convertito da Blender).
-  I colori sono nel formato esteso `v x y z r g b`.
-- **PLY** (ambiente e HD): File → Import → Stanford PLY, impostazioni di default (già Z su). Colori per vertice.
-- **USDZ** (oggetto): File → Import → Universal Scene Description, con texture.
-- Per vedere i colori per vertice: Viewport in Solid → Color: Attribute.
+- **USDZ**: File → Import → Universal Scene Description, con texture.
+- **OBJ**: estrai lo zip, poi File → Import → Wavefront (.obj); `.mtl` e texture PNG sono accanto all'`.obj`.
+  Per vedere la texture: vista Material Preview.
 - Unità: metri.
 
 ## Build (senza Mac)
@@ -47,25 +43,18 @@ Link diretto: `https://github.com/BorgGPT/LidarScanner/releases/download/latest/
 - Sull'iPhone: Impostazioni → Generali → VPN e gestione dispositivi → autorizza il proprio Apple ID;
   Impostazioni → Privacy e sicurezza → Modalità sviluppatore (compare dopo la prima installazione).
 - Con Apple ID gratuito la firma scade dopo 7 giorni: va rinnovata.
+- Serve iOS 18 o successivo.
 
 ## Struttura
 ```
 project.yml                                   definizione progetto (XcodeGen)
 LidarScanner/LidarScannerApp.swift
-LidarScanner/ContentView.swift                selettore modalità + UI ambiente
-LidarScanner/ScanController.swift             sessione ARKit, mesh, fotogrammi per i colori
-LidarScanner/ColorSampler.swift               fotogrammi ridotti e colore dei vertici
-LidarScanner/MeshExporter.swift               export OBJ/PLY con colori
-LidarScanner/FusionController.swift           modalità HD: GPU, fusione, disegno
-LidarScanner/Fusion.metal                     shader: voxel, superficie, disegno
-LidarScanner/FusionScanView.swift             UI modalità HD
-LidarScanner/ObjectCaptureController.swift    Object Capture + ricostruzione
-LidarScanner/ObjectCaptureScreen.swift        UI modalità oggetto
+LidarScanner/ContentView.swift                menu iniziale
+LidarScanner/CaptureScreen.swift              schermata di cattura (Oggetto/Ambiente)
+LidarScanner/ObjectCaptureController.swift    ObjectCaptureSession + ricostruzione + flash
+LidarScanner/ArchiveView.swift                archivio
+LidarScanner/ScanStore.swift                  cartelle e file dell'archivio
+LidarScanner/ModelConverter.swift             USDZ → OBJ + MTL + texture (zip)
+LidarScanner/Shared.swift                     tipi comuni, foglio di condivisione, flash
 .github/workflows/build.yml                   build IPA
 ```
-
-## Prossimi passi
-- Oggetto: export anche in OBJ (con texture)
-- Flash dell'iPhone (torcia) accendibile durante la scansione, in tutte le modalità
-- Ambiente: texture vere (UV) invece dei colori per vertice
-- Ambiente: filtro per limitare l'area di scansione (bounding box)

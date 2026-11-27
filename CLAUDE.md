@@ -1,42 +1,37 @@
 # CLAUDE.md — LiDAR Scan
 
-App iOS (SwiftUI + ARKit/RealityKit) per scansione 3D con LiDAR ed export OBJ/PLY per Blender.
+App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotografiche, export USDZ e OBJ.
 
 ## Vincoli
 - Nessun Mac disponibile: il progetto Xcode NON è nel repo, viene generato in CI da `project.yml` con XcodeGen.
   Ogni modifica a target, Info.plist o impostazioni va fatta in `project.yml`.
-- La compilazione avviene solo su GitHub Actions (`.github/workflows/build.yml`). Per verificare una modifica:
-  push su `main`, poi `gh run watch` / `gh run view --log-failed` per leggere gli errori del compilatore.
-- IPA non firmata: la firma la fa Sideloadly/SideStore/AltStore sul dispositivo dell'utente.
-- Swift 5 language mode, iOS 17+, solo iPhone con LiDAR.
+- La compilazione avviene solo su GitHub Actions (`.github/workflows/build.yml`). `gh` non è installato
+  sul PC e i log delle build richiedono login: il workflow scrive gli errori del compilatore come
+  annotazioni `::error::`, leggibili senza login (API `commits/<sha>/check-runs` → `check-runs/<id>/annotations`).
+- IPA non firmata: la firma la fa Sideloadly sul PC dell'utente.
+- Swift 5 language mode, iOS 18+ (area mode di Object Capture), iPhone con LiDAR (l'utente ha un 18 Pro Max).
 - Interfaccia e messaggi in italiano.
 
+## Scelte dell'utente (27/11/2026)
+- Tolte le modalità solo-LiDAR (mesh ARKit e fusione TSDF su GPU, v0.1–v0.3): geometria e colori troppo
+  grossolani, "tanto vale non farla". Non riproporle; il codice è nella storia git (commit 7dc18a8).
+- Menu iniziale obbligatorio: la camera non deve partire finché l'utente non sceglie.
+- Per avere file dall'utente: allegati in chat, non Telegram.
+
 ## Architettura
-- `ScanController` (@MainActor): possiede l'ARView, è ARSessionDelegate (delegate su main queue,
-  i metodi sono `nonisolated` + `MainActor.assumeIsolated`), tiene un dizionario di ARMeshAnchor.
-  Con `.sceneDepth` attivo tiene fino a 200 fotogrammi ridotti (`ColorKeyframe`, 256x192 RGB + profondità)
-  per colorare la mesh all'export.
-- `ColorSampler`: crea i fotogrammi (YCbCr → RGB) e proietta ogni vertice nei fotogrammi più recenti,
-  scartando quelli in cui la profondità dice che è coperto.
-- `MeshExporter`: legge i buffer Metal delle ARMeshAnchor, porta i vertici in coordinate mondo,
-  scrive OBJ (Y su, colori `v x y z r g b`) o PLY binario (convertito Z su, colori uchar).
-- `FusionController` + `Fusion.metal`: modalità HD. Griglia TSDF a blocchi 8³ (voxel 1,5 cm), indice denso
-  dei blocchi (134x67x134, -1 libero) + serbatoio di 40.000 blocchi. Per ogni fotogramma: allocateBlocks
-  (per pixel di profondità) → prepareArgs (argomenti indiretti) → integrate (8x8 thread per blocco visibile).
-  Ogni 0,4 s extractMesh (tetraedri marcianti, niente tabelle) in uno dei due vertex buffer, poi scambio.
-  Vertici 28 byte (pos, normale, RGBA), triangoli separati: `MeshExporter.weld` li unisce all'export.
-  Disegno: MTKView trasparente sopra l'ARView, matrici dalla camera ARKit (orientamento portrait).
-  Le strutture uniform sono fatte solo di vettori da 16 byte, uguali in Swift e in MSL.
-- Errori del compilatore in CI: il workflow li scrive come annotazioni `::error::` (i log richiedono login,
-  le annotazioni no): API `commits/<sha>/check-runs` → `check-runs/<id>/annotations`.
-- `ObjectCaptureController`: modalità Oggetto. ObjectCaptureSession letta a intervalli (poll 200 ms),
-  a `.completed` la sessione va rilasciata e parte PhotogrammetrySession → USDZ in Documents.
-  Foto e checkpoint stanno in una cartella temporanea, cancellata alla fine.
-- `ContentView`: selettore Ambiente/HD/Oggetto (bloccato durante cattura, ricostruzione ed export HD);
-  quando si cambia modalità le sessioni AR delle altre vengono messe in pausa prima, perché la camera è una sola.
+- `ContentView`: menu (Oggetto, Ambiente, Archivio). Le catture si aprono a tutto schermo (`fullScreenCover`).
+- `ObjectCaptureController(kind:)`: ObjectCaptureSession letta a intervalli (poll 200 ms). Oggetto:
+  `startDetecting` → riquadro → `startCapturing`. Ambiente: `startCapturing` direttamente (area mode),
+  `hideObjectReticle`, e in ricostruzione `isObjectMaskingEnabled = false`. A `.completed` la sessione va
+  rilasciata e parte PhotogrammetrySession → USDZ in Documents/Oggetti o Documents/Ambienti.
+  Foto e checkpoint in una cartella temporanea, cancellata alla fine.
+- Flash: `Torch` (AVCaptureDevice della camera grandangolare posteriore, torchMode); il controller lo
+  riaccende a ogni poll se la sessione lo spegne. Da verificare sul dispositivo che conviva con Object Capture.
+- `ScanStore`/`ScanFiles`: elenco dei file, migrazione dei vecchi `Documents/Oggetto_*.usdz` in `Oggetti`,
+  rinomina, eliminazione. I file sciolti in Documents (OBJ/PLY delle versioni LiDAR) = "Vecchie scansioni".
+- `ModelConverter`: USDZ → OBJ/MTL/PNG con ModelIO (`loadTextures`, baseColor → `MDLTexture.write`),
+  zip con `NSFileCoordinator(.forUploading)`. Da verificare sul dispositivo l'orientamento delle UV (v).
 
 ## Stato
-- v0.1 (ambiente, senza colori) compilata in CI e provata dall'utente su iPhone 18 Pro Max: funziona.
-- v0.2 (modalità Oggetto + colori ambiente) compilata in CI; il 27/11 l'utente ha provato la modalità Oggetto:
-  "funziona abbastanza bene". Colori dell'ambiente non ancora provati.
-- v0.3 (modalità HD, fusione sulla GPU) scritta senza compilazione locale né prova su dispositivo.
+- v0.1–v0.3: vedi storia git. Oggetto provato il 27/11: "funziona abbastanza bene".
+- v0.4 (menu, Ambiente = area mode, flash, archivio, OBJ) scritta senza compilazione locale né prova.
