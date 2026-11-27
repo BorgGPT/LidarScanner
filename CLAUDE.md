@@ -30,4 +30,5 @@ App iOS (SwiftUI + ARKit/RealityKit) per scansione 3D con LiDAR ed export OBJ/PL
 
 ## Stato
 - v0.1 (ambiente, senza colori) compilata in CI e provata dall'utente su iPhone 18 Pro Max: funziona.
-- v0.2 (modalità Oggetto + colori ambiente) scritta senza compilazione locale.
+- v0.2 (modalità Oggetto + colori ambiente) compilata in CI; il 27/11 l'utente ha provato la modalità Oggetto:
+  "funziona abbastanza bene". Colori dell'ambiente non ancora provati.
