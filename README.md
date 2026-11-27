@@ -1,6 +1,6 @@
 # LiDAR Scan
 
-App iOS con due modalità, scelte dal selettore in alto:
+App iOS con tre modalità, scelte dal selettore in alto:
 - **Ambiente**: mesh della stanza dal LiDAR (ARKit, ricostruzione della scena) con i colori presi dalla camera, export **OBJ** o **PLY** per Blender.
 - **HD**: la mesh la costruisce l'app sulla GPU fondendo la profondità del LiDAR (voxel da 1,5 cm), si aggiorna quasi in tempo reale, con i colori della camera. Export **OBJ** o **PLY**.
 - **Oggetto**: cattura guidata di un singolo oggetto con Object Capture di Apple, ricostruito sul telefono in un modello dettagliato **con texture** (USDZ).
@@ -66,6 +66,6 @@ LidarScanner/ObjectCaptureScreen.swift        UI modalità oggetto
 
 ## Prossimi passi
 - Oggetto: export anche in OBJ (con texture)
-- Flash dell'iPhone (torcia) accendibile durante la scansione, in entrambe le modalità
+- Flash dell'iPhone (torcia) accendibile durante la scansione, in tutte le modalità
 - Ambiente: texture vere (UV) invece dei colori per vertice
 - Ambiente: filtro per limitare l'area di scansione (bounding box)
