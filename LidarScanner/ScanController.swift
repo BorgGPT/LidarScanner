@@ -2,6 +2,24 @@ import ARKit
 import RealityKit
 import SwiftUI
 
+/// Messaggio per l'utente sullo stato del tracking (vuoto se tutto va bene).
+func trackingText(for state: ARCamera.TrackingState) -> String {
+    switch state {
+    case .normal:
+        return ""
+    case .notAvailable:
+        return "Tracking non disponibile"
+    case .limited(let reason):
+        switch reason {
+        case .excessiveMotion: return "Muoviti più lentamente"
+        case .insufficientFeatures: return "Poco dettaglio: inquadra zone con più texture"
+        case .initializing: return "Inizializzazione…"
+        case .relocalizing: return "Rilocalizzazione…"
+        @unknown default: return "Tracking limitato"
+        }
+    }
+}
+
 struct ExportedFile: Identifiable {
     let id = UUID()
     let url: URL
@@ -158,20 +176,7 @@ final class ScanController: NSObject, ObservableObject, ARSessionDelegate {
     }
 
     private func updateTracking(_ state: ARCamera.TrackingState) {
-        switch state {
-        case .normal:
-            trackingMessage = ""
-        case .notAvailable:
-            trackingMessage = "Tracking non disponibile"
-        case .limited(let reason):
-            switch reason {
-            case .excessiveMotion: trackingMessage = "Muoviti più lentamente"
-            case .insufficientFeatures: trackingMessage = "Poco dettaglio: inquadra zone con più texture"
-            case .initializing: trackingMessage = "Inizializzazione…"
-            case .relocalizing: trackingMessage = "Rilocalizzazione…"
-            @unknown default: trackingMessage = "Tracking limitato"
-            }
-        }
+        trackingMessage = trackingText(for: state)
     }
 
     // MARK: - ARSessionDelegate (chiamato sulla main queue)

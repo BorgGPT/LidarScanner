@@ -23,12 +23,66 @@ enum MeshExporter {
     static func export(anchors: [ARMeshAnchor], keyframes: [ColorKeyframe], format: ExportFormat) throws -> URL {
         var mesh = collect(anchors)
         mesh.colors = ColorSampler.colors(for: mesh.positions, keyframes: keyframes)
-        let url = try makeURL(ext: format.fileExtension)
+        return try write(mesh, format: format, prefix: "Scan")
+    }
+
+    /// Scrive una mesh già pronta (positions, normals, colors e faces della stessa lunghezza).
+    static func write(_ mesh: MeshData, format: ExportFormat, prefix: String) throws -> URL {
+        let url = try makeURL(ext: format.fileExtension, prefix: prefix)
         switch format {
         case .obj: try writeOBJ(mesh, to: url)
         case .ply: try writePLY(mesh, to: url)
         }
         return url
+    }
+
+    // MARK: - Mesh della modalità HD
+
+    /// I triangoli della GPU arrivano separati (3 vertici ciascuno, 28 byte per vertice:
+    /// posizione, normale, colore RGBA): qui si uniscono i vertici uguali e si fanno le normali lisce.
+    static func weld(_ data: Data, vertexCount: Int, stride: Int) -> MeshData {
+        var mesh = MeshData()
+        var lookup: [SIMD3<Float>: UInt32] = [:]
+        lookup.reserveCapacity(vertexCount / 4)
+        var normalSums: [SIMD3<Float>] = []
+
+        data.withUnsafeBytes { raw in
+            let triangles = min(vertexCount, raw.count / stride) / 3
+            mesh.faces.reserveCapacity(triangles)
+            for t in 0..<triangles {
+                var ids = SIMD3<UInt32>(0, 0, 0)
+                for k in 0..<3 {
+                    let o = (t * 3 + k) * stride
+                    let p = SIMD3<Float>(raw.loadUnaligned(fromByteOffset: o, as: Float.self),
+                                         raw.loadUnaligned(fromByteOffset: o + 4, as: Float.self),
+                                         raw.loadUnaligned(fromByteOffset: o + 8, as: Float.self))
+                    let n = SIMD3<Float>(raw.loadUnaligned(fromByteOffset: o + 12, as: Float.self),
+                                         raw.loadUnaligned(fromByteOffset: o + 16, as: Float.self),
+                                         raw.loadUnaligned(fromByteOffset: o + 20, as: Float.self))
+                    let id: UInt32
+                    if let existing = lookup[p] {
+                        id = existing
+                    } else {
+                        id = UInt32(mesh.positions.count)
+                        lookup[p] = id
+                        mesh.positions.append(p)
+                        mesh.colors.append(SIMD3(raw[o + 24], raw[o + 25], raw[o + 26]))
+                        normalSums.append(SIMD3(0, 0, 0))
+                    }
+                    normalSums[Int(id)] += n
+                    ids[k] = id
+                }
+                if ids.x != ids.y && ids.y != ids.z && ids.x != ids.z {
+                    mesh.faces.append(ids)
+                }
+            }
+        }
+
+        mesh.normals = normalSums.map { sum in
+            let length = simd_length(sum)
+            return length > 0 ? sum / length : SIMD3<Float>(0, 1, 0)
+        }
+        return mesh
     }
 
     // MARK: - Lettura buffer ARKit
@@ -85,12 +139,12 @@ enum MeshExporter {
 
     // MARK: - File
 
-    private static func makeURL(ext: String) throws -> URL {
+    private static func makeURL(ext: String, prefix: String) throws -> URL {
         let docs = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
                                                appropriateFor: nil, create: true)
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd_HHmmss"
-        return docs.appendingPathComponent("Scan_\(formatter.string(from: Date())).\(ext)")
+        return docs.appendingPathComponent("\(prefix)_\(formatter.string(from: Date())).\(ext)")
     }
 
     private static func writeOBJ(_ mesh: MeshData, to url: URL) throws {

@@ -23,8 +23,13 @@ jobs:
       - name: Genera progetto Xcode
         run: xcodegen generate
 
+      - name: Toolchain Metal
+        # da Xcode 26 il compilatore Metal è un componente a parte
+        run: xcodebuild -downloadComponent MetalToolchain || echo "Toolchain Metal non scaricata (forse già presente)"
+
       - name: Compila (senza firma)
         run: |
+          set -o pipefail
           xcodebuild \
             -project LidarScanner.xcodeproj \
             -scheme LidarScanner \
@@ -35,7 +40,13 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build 2>&1 | tee build.log || {
+              # errori come annotazioni: si leggono dall'API pubblica senza login
+              grep -E "(error|fatal error):" build.log | sort -u | head -40 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
 
       - name: Crea IPA
         run: |

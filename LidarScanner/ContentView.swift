@@ -4,12 +4,14 @@ import UIKit
 
 enum ScanMode: String, CaseIterable, Identifiable {
     case ambiente = "Ambiente"
+    case hd = "HD"
     case oggetto = "Oggetto"
     var id: String { rawValue }
 }
 
 struct ContentView: View {
     @StateObject private var scan = ScanController()
+    @StateObject private var fusion = FusionController()
     @StateObject private var objectCapture = ObjectCaptureController()
     @State private var mode: ScanMode = .ambiente
 
@@ -19,6 +21,12 @@ struct ContentView: View {
                 switch mode {
                 case .ambiente:
                     RoomScanView(scan: scan)
+                case .hd:
+                    if FusionController.isSupported {
+                        FusionScanView(fusion: fusion)
+                    } else {
+                        unsupported("Questo dispositivo non fornisce la profondità del LiDAR.")
+                    }
                 case .oggetto:
                     if ObjectCaptureController.isSupported {
                         ObjectCaptureScreen(model: objectCapture)
@@ -30,19 +38,21 @@ struct ContentView: View {
                 Picker("Modalità", selection: Binding(
                     get: { mode },
                     set: { newMode in
-                        // ferma subito la sessione AR, prima che parta la cattura oggetti
-                        if newMode == .oggetto { scan.pause() }
+                        // ferma subito la sessione AR della modalità che si lascia:
+                        // la camera è una sola
+                        if newMode != .ambiente { scan.pause() }
+                        if newMode != .hd { fusion.pause() }
                         mode = newMode
                     }
                 )) {
                     ForEach(ScanMode.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 240)
+                .frame(width: 280)
                 .padding(4)
                 .background(.ultraThinMaterial, in: Capsule())
                 .padding(.top, 4)
-                .disabled(objectCapture.isBusy)
+                .disabled(objectCapture.isBusy || fusion.isExporting)
             }
             .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
             .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
