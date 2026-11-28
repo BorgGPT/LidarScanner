@@ -33,7 +33,8 @@ App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotogra
 - `ScanStore`/`ScanFiles`: elenco dei file, migrazione dei vecchi `Documents/Oggetto_*.usdz` in `Oggetti`,
   rinomina, eliminazione. I file sciolti in Documents (OBJ/PLY delle versioni LiDAR) = "Vecchie scansioni".
 - `ModelConverter`: USDZ → OBJ/MTL/PNG con ModelIO (`loadTextures`, baseColor → `MDLTexture.write`),
-  zip con `NSFileCoordinator(.forUploading)`. Da verificare sul dispositivo l'orientamento delle UV (v).
+  zip con `NSFileCoordinator(.forUploading)`. Verificato il 28/11 in Blender
+  con un Ambiente: texture dritta, UV giuste senza capovolgere v.
 
 ## Stato
 - v0.1–v0.3: vedi storia git. Oggetto provato il 27/11: "funziona abbastanza bene".
