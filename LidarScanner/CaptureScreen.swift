@@ -34,6 +34,16 @@ struct CaptureScreen: View {
                         .padding(.vertical, 8)
                         .background(.ultraThinMaterial, in: Capsule())
                 }
+                if model.cameraActive {
+                    ForEach(model.feedbackMessages, id: \.self) { message in
+                        Label(message, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote.bold())
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.yellow.opacity(0.9), in: Capsule())
+                    }
+                }
                 Spacer()
                 controls
                     .padding()
@@ -165,8 +175,12 @@ struct CaptureScreen: View {
                     }
                 }
             } else {
-                wideButton("Fine", systemImage: "checkmark", prominent: true) { model.finish() }
-                    .disabled(model.shots < 10)
+                HStack(spacing: 12) {
+                    wideButton("Scatta", systemImage: "camera.fill") { model.shoot() }
+                        .disabled(!model.canShoot)
+                    wideButton("Fine", systemImage: "checkmark", prominent: true) { model.finish() }
+                        .disabled(model.shots < 10)
+                }
             }
 
         case .reconstructing:

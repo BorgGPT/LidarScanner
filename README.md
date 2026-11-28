@@ -13,7 +13,8 @@ si accende solo dopo aver scelto.
 ## Cattura
 1. Dal menu scegli **Oggetto** o **Ambiente**.
 2. Oggetto: **Rileva oggetto**, sistema il riquadro, **Avvia cattura**. Ambiente: **Avvia cattura** subito.
-3. Muoviti lentamente: le foto si scattano da sole. Il pulsante in alto a destra accende il **flash**.
+3. Muoviti lentamente: le foto si scattano da sole. **Scatta** aggiunge una foto a mano (bordi, dettagli, parte sotto).
+   Il pulsante in alto a destra accende il **flash**. Gli avvisi gialli dicono se vai troppo veloce, sei troppo vicino, c'è poca luce.
 4. A fine giro: **Altro giro**, **Fine** (e per gli oggetti **Capovolgi e continua**).
 5. La ricostruzione dura qualche minuto: tieni l'app aperta. Il modello finisce da solo nell'archivio.
 

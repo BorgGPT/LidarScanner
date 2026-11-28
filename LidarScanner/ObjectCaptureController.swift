@@ -24,6 +24,8 @@ final class ObjectCaptureController: ObservableObject {
     @Published private(set) var progress: Double = 0
     @Published private(set) var modelURL: URL?
     @Published private(set) var torchOn = false
+    @Published private(set) var canShoot = false
+    @Published private(set) var feedbackMessages: [String] = []
     @Published var errorMessage: String?
 
     static var isSupported: Bool {
@@ -93,6 +95,12 @@ final class ObjectCaptureController: ObservableObject {
         }
     }
 
+    /// Scatto manuale in più (solo durante la cattura, quando la sessione è pronta a riceverlo).
+    func shoot() {
+        guard let session, session.canRequestImageCapture else { return }
+        session.requestImageCapture()
+    }
+
     func resetDetection() { session?.resetDetection() }
     func startCapturing() { session?.startCapturing() }
     func newScanPass() { session?.beginNewScanPass() }
@@ -154,6 +162,8 @@ final class ObjectCaptureController: ObservableObject {
         update(\.shots, current.numberOfShotsTaken)
         update(\.maxShots, current.maximumNumberOfInputImages)
         update(\.scanPassCompleted, current.userCompletedScanPass)
+        update(\.canShoot, current.canRequestImageCapture)
+        update(\.feedbackMessages, Self.messages(for: current.feedback))
 
         switch current.state {
         case .initializing: update(\.step, .starting)
@@ -177,6 +187,22 @@ final class ObjectCaptureController: ObservableObject {
             break
         }
         keepTorch()
+    }
+
+    /// Avvisi della sessione di Apple in italiano, i più importanti prima.
+    private static func messages(for feedback: Set<ObjectCaptureSession.Feedback>) -> [String] {
+        let ordered: [(ObjectCaptureSession.Feedback, String)] = [
+            (.environmentTooDark, "Troppo buio: la cattura è ferma, aggiungi luce o accendi il flash"),
+            (.movingTooFast, "Troppo veloce: rallenta"),
+            (.objectTooClose, "Troppo vicino: allontanati"),
+            (.objectTooFar, "Troppo lontano: avvicinati"),
+            (.outOfFieldOfView, "Inquadratura persa: torna sulla zona"),
+            (.environmentLowLight, "Poca luce: la qualità può peggiorare"),
+            (.objectNotDetected, "Oggetto non rilevato: sistema il riquadro a mano"),
+            (.objectNotFlippable, "Meglio non capovolgerlo: fai giri ad altezze diverse"),
+            (.overCapturing, "Raggiunto il massimo di foto: premi Fine"),
+        ]
+        return ordered.filter { feedback.contains($0.0) }.map { $0.1 }
     }
 
     /// Assegna solo se il valore cambia, per non ridisegnare la vista a ogni lettura.

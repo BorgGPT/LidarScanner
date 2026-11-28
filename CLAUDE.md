@@ -27,6 +27,9 @@ App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotogra
   Foto e checkpoint in una cartella temporanea, cancellata alla fine.
 - Flash: `Torch` (AVCaptureDevice della camera grandangolare posteriore, torchMode); il controller lo
   riaccende a ogni poll se la sessione lo spegne. Da verificare sul dispositivo che conviva con Object Capture.
+- Scatto manuale: `requestImageCapture()` quando `canRequestImageCapture`. Avvisi: `session.feedback` (Set di
+  `ObjectCaptureSession.Feedback`) tradotti in `messages(for:)`. `isOverCaptureEnabled` NON usato: per la doc Apple
+  le foto oltre `maximumNumberOfInputImages` vengono scartate nella ricostruzione sul telefono (serve solo per Mac).
 - `ScanStore`/`ScanFiles`: elenco dei file, migrazione dei vecchi `Documents/Oggetto_*.usdz` in `Oggetti`,
   rinomina, eliminazione. I file sciolti in Documents (OBJ/PLY delle versioni LiDAR) = "Vecchie scansioni".
 - `ModelConverter`: USDZ → OBJ/MTL/PNG con ModelIO (`loadTextures`, baseColor → `MDLTexture.write`),
@@ -34,4 +37,7 @@ App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotogra
 
 ## Stato
 - v0.1–v0.3: vedi storia git. Oggetto provato il 27/11: "funziona abbastanza bene".
-- v0.4 (menu, Ambiente = area mode, flash, archivio, OBJ) scritta senza compilazione locale né prova.
+- v0.4 (menu, Ambiente = area mode, flash, archivio, OBJ): il 28/11 l'utente ha provato Ambiente ed esportato
+  l'OBJ: texture dritta, ma giudica il risultato scarso (dettaglio ridotto di iOS, <50k triangoli, non superabile).
+  Fotogrammetria su PC o server: l'utente non la vuole ("se dovevo usare il pc non facevamo sta fatica").
+- v0.5: pulsante Scatta e avvisi della sessione. Scatti automatici più fitti: rifiutati dall'utente.
