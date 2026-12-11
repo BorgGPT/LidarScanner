@@ -25,6 +25,9 @@ final class ObjectCaptureController: ObservableObject {
     @Published private(set) var modelURL: URL?
     @Published private(set) var torchOn = false
     @Published private(set) var canShoot = false
+    /// Giri completati (per la guida a schermo) e se l'oggetto è già stato capovolto.
+    @Published private(set) var completedPasses = 0
+    @Published private(set) var flipped = false
     @Published private(set) var feedbackMessages: [String] = []
     @Published var errorMessage: String?
 
@@ -63,6 +66,8 @@ final class ObjectCaptureController: ObservableObject {
         shots = 0
         maxShots = 0
         scanPassCompleted = false
+        completedPasses = 0
+        flipped = false
         errorMessage = nil
 
         let base = FileManager.default.temporaryDirectory
@@ -103,8 +108,18 @@ final class ObjectCaptureController: ObservableObject {
 
     func resetDetection() { session?.resetDetection() }
     func startCapturing() { session?.startCapturing() }
-    func newScanPass() { session?.beginNewScanPass() }
-    func newScanPassAfterFlip() { session?.beginNewScanPassAfterFlip() }
+    func newScanPass() {
+        guard let session else { return }
+        session.beginNewScanPass()
+        completedPasses += 1
+    }
+
+    func newScanPassAfterFlip() {
+        guard let session else { return }
+        session.beginNewScanPassAfterFlip()
+        completedPasses += 1
+        flipped = true
+    }
 
     func finish() {
         setTorch(false)

@@ -34,6 +34,9 @@ struct CaptureScreen: View {
                         .padding(.vertical, 8)
                         .background(.ultraThinMaterial, in: Capsule())
                 }
+                if model.step == .capturing {
+                    passGuide
+                }
                 if model.cameraActive {
                     ForEach(model.feedbackMessages, id: \.self) { message in
                         Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -128,10 +131,12 @@ struct CaptureScreen: View {
                 : "Inquadra la zona da catturare"
         case .detecting: return "Sistema il riquadro intorno all'oggetto"
         case .capturing:
-            if model.scanPassCompleted { return "Giro completato" }
-            let total = model.maxShots > 0 ? " / \(model.maxShots)" : ""
-            let tip = model.kind == .oggetto ? "Giraci intorno lentamente" : "Muoviti lentamente lungo la zona"
-            return "\(tip) · Foto \(model.shots)\(total)"
+            if model.scanPassCompleted {
+                if let next = nextStep { return "Giro completato. Prossimo: \(next.title.lowercased())" }
+                return "Giri completati: puoi premere Fine"
+            }
+            let step = currentStep
+            return "Giro \(model.completedPasses + 1) · \(step.title): \(step.detail)"
         case .finishing: return "Salvataggio delle foto…"
         case .reconstructing: return "Tieni l'app aperta durante la ricostruzione"
         case .done: return "Salvato nell'archivio"
@@ -163,22 +168,27 @@ struct CaptureScreen: View {
 
         case .capturing:
             if model.scanPassCompleted {
+                // Il passo consigliato dalla guida è il pulsante in evidenza.
+                let next = nextStep
                 VStack(spacing: 10) {
-                    if model.kind == .oggetto {
-                        wideButton("Capovolgi e continua", systemImage: "arrow.triangle.2.circlepath", prominent: true) {
+                    if model.kind == .oggetto && !model.flipped {
+                        wideButton("Capovolgi e continua", systemImage: "arrow.triangle.2.circlepath",
+                                   prominent: next?.isFlip == true) {
                             model.newScanPassAfterFlip()
                         }
                     }
                     HStack(spacing: 12) {
-                        wideButton("Altro giro", systemImage: "arrow.clockwise") { model.newScanPass() }
-                        wideButton("Fine", systemImage: "checkmark", prominent: model.kind == .ambiente) { model.finish() }
+                        wideButton(next.map { "Giro \($0.title.lowercased())" } ?? "Altro giro",
+                                   systemImage: "arrow.clockwise",
+                                   prominent: next != nil && next?.isFlip == false) { model.newScanPass() }
+                        wideButton("Fine", systemImage: "checkmark", prominent: next == nil) { model.finish() }
                     }
                 }
             } else {
                 HStack(spacing: 12) {
                     wideButton("Scatta", systemImage: "camera.fill") { model.shoot() }
                         .disabled(!model.canShoot)
-                    wideButton("Fine", systemImage: "checkmark", prominent: true) { model.finish() }
+                    wideButton("Fine", systemImage: "checkmark") { model.finish() }
                         .disabled(model.shots < 10)
                 }
             }
@@ -236,6 +246,86 @@ struct CaptureScreen: View {
             case .failure(let error): model.errorMessage = "Esportazione non riuscita: \(error.localizedDescription)"
             }
         }
+    }
+
+    // MARK: - Guida ai giri
+
+    private struct PassStep {
+        let title: String
+        let detail: String
+        var isFlip = false
+    }
+
+    private enum StepStatus { case done, current, todo }
+
+    /// Giri consigliati: tre altezze e, per gli oggetti, un giro con l'oggetto capovolto.
+    private var plan: [PassStep] {
+        let isObject = model.kind == .oggetto
+        var steps = [
+            PassStep(title: "Basso", detail: isObject ? "telefono poco sopra il tavolo" : "telefono basso, inquadra la parte inferiore"),
+            PassStep(title: "A metà", detail: "telefono a metà altezza"),
+            PassStep(title: "Alto", detail: isObject ? "telefono sopra, inclinato verso l'oggetto" : "telefono alto, inquadra dall'alto"),
+        ]
+        if isObject {
+            steps.append(PassStep(title: "Capovolto", detail: "oggetto girato, un giro basso", isFlip: true))
+        }
+        return steps
+    }
+
+    private var flipIndex: Int? { plan.firstIndex { $0.isFlip } }
+
+    private var currentStep: PassStep {
+        let steps = plan
+        if model.flipped, let flipIndex { return steps[flipIndex] }
+        return steps[min(model.completedPasses, steps.count - 1)]
+    }
+
+    /// Passo consigliato dopo il giro appena completato (nil = si può finire).
+    private var nextStep: PassStep? {
+        if model.flipped { return nil }
+        let steps = plan
+        let finished = model.completedPasses + 1
+        return finished < steps.count ? steps[finished] : nil
+    }
+
+    private func status(of index: Int) -> StepStatus {
+        if model.flipped, let flipIndex {
+            if index == flipIndex { return model.scanPassCompleted ? .done : .current }
+            return index < model.completedPasses - 1 ? .done : .todo   // giri fatti prima di capovolgere
+        }
+        let finished = model.completedPasses + (model.scanPassCompleted ? 1 : 0)
+        if index < finished { return .done }
+        if index == finished && !model.scanPassCompleted { return .current }
+        return .todo
+    }
+
+    private var passGuide: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(Array(plan.enumerated()), id: \.offset) { index, step in
+                    let state = status(of: index)
+                    Label(step.title, systemImage: state == .done ? "checkmark.circle.fill"
+                          : state == .current ? "circle.inset.filled" : "circle")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(state == .current ? AnyShapeStyle(Color.accentColor.opacity(0.85))
+                                                      : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                        .opacity(state == .todo ? 0.6 : 1)
+                }
+            }
+            if model.maxShots > 0 {
+                ProgressView(value: Double(min(model.shots, model.maxShots)), total: Double(model.maxShots))
+                Text("Foto \(model.shots) di \(model.maxShots)")
+                    .font(.caption.monospacedDigit())
+            } else {
+                Text("Foto \(model.shots)")
+                    .font(.caption.monospacedDigit())
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: 360)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder

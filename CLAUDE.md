@@ -50,5 +50,9 @@ App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotogra
   l'OBJ: texture dritta, ma giudica il risultato scarso (dettaglio ridotto di iOS, <50k triangoli, non superabile).
   Fotogrammetria su PC o server: l'utente non la vuole ("se dovevo usare il pc non facevamo sta fatica").
 - v0.5: pulsante Scatta e avvisi della sessione. Scatti automatici più fitti: rifiutati dall'utente.
+- v0.7 (11/12): guida ai giri (conteggio in completedPasses/flipped del controller, piano in CaptureScreen).
+  L'utente ha scartato la vista 3D dei punti (ObjectCapturePointCloudView): "ci giro intorno all'oggetto".
+  Oggetto di prova del 11/12 (mouse bianco 5,5x10,6x3,3 cm): solo 2.610 triangoli, dettaglio nella normal map
+  (ignorata dall'export OBJ: proposta di includerla, non ancora decisa).
 - v0.6 (11/12): nome "Borg does 3D", STL chiuso per stampa, STL originale, OBJ con texture più nitida.
   Scritto da 2 agenti Sonnet su specifiche + revisione; non provato sul telefono.
