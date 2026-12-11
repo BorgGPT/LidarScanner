@@ -1,4 +1,4 @@
-# CLAUDE.md — LiDAR Scan
+# CLAUDE.md — Borg does 3D (progetto LidarScanner)
 
 App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotografiche, export USDZ e OBJ.
 
@@ -32,6 +32,14 @@ App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotogra
   le foto oltre `maximumNumberOfInputImages` vengono scartate nella ricostruzione sul telefono (serve solo per Mac).
 - `ScanStore`/`ScanFiles`: elenco dei file, migrazione dei vecchi `Documents/Oggetto_*.usdz` in `Oggetti`,
   rinomina, eliminazione. I file sciolti in Documents (OBJ/PLY delle versioni LiDAR) = "Vecchie scansioni".
+- `MeshRepair`: USDZ → STL chiuso (voxel 256 sul lato lungo, guscio, chiusura fondo, dilata 2, riempie
+  l'esterno, erode 2, componente più grande, sfocatura 3x3x3, tetraedri marcianti, pezzo più grande, Taubin 6).
+  Prototipo identico e prove in `_strumenti/remesh` (repair.py): watertight sui due campioni e su una semisfera aperta.
+  STL in mm, Z in alto. Tempo su iPhone non misurato.
+- `TextureEnhancer`: Real-ESRGAN x4plus Core ML (VincentGOURBIN/RealESRGAN-CoreML, BSD-3, 33 MB, input/output
+  `input`/`output` Float16 [1,3,256,256]→[1,3,1024,1024]), tasselli 256 con margine 16, uscita max 4096 px.
+  Usato solo dall'export "OBJ + texture più nitida". Tempo su iPhone non misurato.
+- `ExportOptions`: voci del menu Esporta comuni ad Archivio e fine cattura (closeBottom solo per gli Oggetti).
 - `ModelConverter`: USDZ → OBJ/MTL/PNG con ModelIO (`loadTextures`, baseColor → `MDLTexture.write`),
   zip con `NSFileCoordinator(.forUploading)`. Verificato il 28/11 in Blender
   con un Ambiente: texture dritta, UV giuste senza capovolgere v.
@@ -42,3 +50,5 @@ App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotogra
   l'OBJ: texture dritta, ma giudica il risultato scarso (dettaglio ridotto di iOS, <50k triangoli, non superabile).
   Fotogrammetria su PC o server: l'utente non la vuole ("se dovevo usare il pc non facevamo sta fatica").
 - v0.5: pulsante Scatta e avvisi della sessione. Scatti automatici più fitti: rifiutati dall'utente.
+- v0.6 (11/12): nome "Borg does 3D", STL chiuso per stampa, STL originale, OBJ con texture più nitida.
+  Scritto da 2 agenti Sonnet su specifiche + revisione; non provato sul telefono.

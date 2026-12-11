@@ -1,4 +1,6 @@
-# LiDAR Scan
+# Borg does 3D
+
+(Progetto e repository si chiamano ancora LidarScanner.)
 
 App iOS per fare modelli 3D con texture fotografiche, ricostruiti direttamente sull'iPhone
 (Object Capture di Apple: fotogrammetria aiutata dal LiDAR). All'avvio c'è un menu: la camera
@@ -20,7 +22,8 @@ si accende solo dopo aver scelto.
 
 ## Archivio
 - Tocca una scansione per l'anteprima 3D (si può anche vedere in AR).
-- Tieni premuto: **Esporta USDZ**, **Esporta OBJ + texture (zip)**, **Rinomina**, **Elimina**.
+- Tieni premuto: **Esporta** (USDZ, OBJ + texture, OBJ + texture più nitida, STL per stampa 3D, STL originale),
+  **Rinomina**, **Elimina**. Lo stesso menu Esporta c'è a fine cattura.
 - I file stanno anche in File → Sul mio iPhone → LiDAR Scan, nelle cartelle `Oggetti` e `Ambienti`.
   Le scansioni LiDAR delle versioni 0.1–0.3 restano visibili in "Vecchie scansioni LiDAR".
 
@@ -28,7 +31,18 @@ si accende solo dopo aver scelto.
 - **USDZ**: File → Import → Universal Scene Description, con texture.
 - **OBJ**: estrai lo zip, poi File → Import → Wavefront (.obj); `.mtl` e texture PNG sono accanto all'`.obj`.
   Per vedere la texture: vista Material Preview.
-- Unità: metri.
+- Unità: metri (USDZ/OBJ). Gli STL sono in **millimetri** con Z in alto, pronti per lo slicer.
+
+## Stampa 3D
+- **STL per stampa 3D (chiuso)**: la mesh viene rifatta come volume pieno (griglia di 256 celle sul lato
+  più lungo): buchi chiusi, pezzi staccati tolti, un solo pezzo chiuso. Per gli Oggetti chiude anche il fondo
+  appoggiato sul tavolo. Dettagli più piccoli di una cella (circa 1 mm su un oggetto da 25 cm) si ammorbidiscono.
+- **STL originale**: la mesh così com'è, può avere buchi.
+
+## Texture più nitida
+L'export "OBJ + texture più nitida" passa la texture in Real-ESRGAN x4plus (Core ML, sul telefono,
+licenza BSD-3, modello in `LidarScanner/Modelli`). Bordi e scritte più netti; i dettagli minuscoli sono
+ricostruiti in modo plausibile, non recuperati. Texture finale al massimo 4096 px.
 
 ## Build (senza Mac)
 Ogni push su `main` avvia GitHub Actions:
@@ -56,6 +70,10 @@ LidarScanner/ObjectCaptureController.swift    ObjectCaptureSession + ricostruzio
 LidarScanner/ArchiveView.swift                archivio
 LidarScanner/ScanStore.swift                  cartelle e file dell'archivio
 LidarScanner/ModelConverter.swift             USDZ → OBJ + MTL + texture (zip)
+LidarScanner/ExportOptions.swift              voci del menu Esporta
+LidarScanner/MeshRepair.swift                 mesh chiusa per la stampa, STL
+LidarScanner/TextureEnhancer.swift            super-risoluzione della texture (Core ML)
+LidarScanner/Modelli/                         modello Real-ESRGAN x4plus (.mlpackage)
 LidarScanner/Shared.swift                     tipi comuni, foglio di condivisione, flash
 .github/workflows/build.yml                   build IPA
 ```

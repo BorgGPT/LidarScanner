@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.0"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.6.0"
+    CURRENT_PROJECT_VERSION: "6"
 targets:
   LidarScanner:
     type: application
@@ -17,7 +17,7 @@ targets:
     info:
       path: LidarScanner/Info.plist
       properties:
-        CFBundleDisplayName: LiDAR Scan
+        CFBundleDisplayName: Borg does 3D
         NSCameraUsageDescription: "Serve la fotocamera per la scansione 3D con il LiDAR."
         UIRequiredDeviceCapabilities: [arkit]
         UIFileSharingEnabled: true

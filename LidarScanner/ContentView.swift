@@ -13,7 +13,7 @@ struct ContentView: View {
                 Image(systemName: "cube.transparent")
                     .font(.system(size: 64))
                     .foregroundStyle(.tint)
-                Text("LiDAR Scan")
+                Text("Borg does 3D")
                     .font(.largeTitle.bold())
                 Text("Modelli 3D con texture, ricostruiti sull'iPhone")
                     .font(.subheadline)

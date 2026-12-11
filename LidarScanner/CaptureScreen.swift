@@ -8,7 +8,7 @@ struct CaptureScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var exported: ExportedFile?
     @State private var previewURL: URL?
-    @State private var converting = false
+    @State private var working: String?
 
     init(kind: CaptureKind) {
         _model = StateObject(wrappedValue: ObjectCaptureController(kind: kind))
@@ -52,8 +52,8 @@ struct CaptureScreen: View {
             }
             .padding()
 
-            if converting {
-                ProgressView("Conversione in OBJ…")
+            if let working {
+                ProgressView(working)
                     .padding()
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
@@ -211,29 +211,29 @@ struct CaptureScreen: View {
 
     private var exportMenu: some View {
         Menu {
-            Button("USDZ (con texture)") {
-                if let url = model.modelURL { exported = ExportedFile(url: url) }
+            ForEach(ExportOption.allCases) { option in
+                Button { export(option) } label: { Label(option.title, systemImage: option.systemImage) }
             }
-            Button("OBJ + texture (zip)") { convertToOBJ() }
         } label: {
             Label("Esporta", systemImage: "square.and.arrow.up")
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .disabled(converting)
+        .disabled(working != nil)
     }
 
-    private func convertToOBJ() {
+    private func export(_ option: ExportOption) {
         guard let url = model.modelURL else { return }
-        converting = true
+        let closeBottom = model.kind == .oggetto
+        working = option.workingMessage
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try ModelConverter.exportOBJZip(from: url) }
+                Result { try option.makeFile(from: url, closeBottom: closeBottom) }
             }.value
-            converting = false
+            working = nil
             switch result {
-            case .success(let zip): exported = ExportedFile(url: zip)
-            case .failure(let error): model.errorMessage = "Conversione non riuscita: \(error.localizedDescription)"
+            case .success(let file): exported = ExportedFile(url: file)
+            case .failure(let error): model.errorMessage = "Esportazione non riuscita: \(error.localizedDescription)"
             }
         }
     }

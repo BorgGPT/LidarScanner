@@ -7,7 +7,7 @@ struct ArchiveView: View {
     @ObservedObject var store: ScanStore
     @State private var previewURL: URL?
     @State private var exported: ExportedFile?
-    @State private var converting = false
+    @State private var working: String?
     @State private var renaming: ScanItem?
     @State private var newName = ""
     @State private var deleting: ScanItem?
@@ -35,8 +35,8 @@ struct ArchiveView: View {
         .onAppear { store.reload() }
         .refreshable { store.reload() }
         .overlay {
-            if converting {
-                ProgressView("Conversione in OBJ…")
+            if let working {
+                ProgressView(working)
                     .padding()
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
@@ -104,11 +104,18 @@ struct ArchiveView: View {
     @ViewBuilder
     private func actions(_ item: ScanItem) -> some View {
         Button { previewURL = item.url } label: { Label("Anteprima", systemImage: "cube") }
-        Button { exported = ExportedFile(url: item.url) } label: {
-            Label("Esporta \(item.url.pathExtension.uppercased())", systemImage: "square.and.arrow.up")
-        }
         if item.isUSDZ {
-            Button { convertToOBJ(item) } label: { Label("Esporta OBJ + texture (zip)", systemImage: "doc.zipper") }
+            Menu {
+                ForEach(ExportOption.allCases) { option in
+                    Button { export(item, option) } label: { Label(option.title, systemImage: option.systemImage) }
+                }
+            } label: {
+                Label("Esporta", systemImage: "square.and.arrow.up")
+            }
+        } else {
+            Button { exported = ExportedFile(url: item.url) } label: {
+                Label("Esporta \(item.url.pathExtension.uppercased())", systemImage: "square.and.arrow.up")
+            }
         }
         Button { startRename(item) } label: { Label("Rinomina", systemImage: "pencil") }
         Button(role: .destructive) { deleting = item } label: { Label("Elimina", systemImage: "trash") }
@@ -119,17 +126,18 @@ struct ArchiveView: View {
         renaming = item
     }
 
-    private func convertToOBJ(_ item: ScanItem) {
-        converting = true
+    private func export(_ item: ScanItem, _ option: ExportOption) {
         let url = item.url
+        let closeBottom = item.category == .oggetti
+        working = option.workingMessage
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try ModelConverter.exportOBJZip(from: url) }
+                Result { try option.makeFile(from: url, closeBottom: closeBottom) }
             }.value
-            converting = false
+            working = nil
             switch result {
-            case .success(let zip): exported = ExportedFile(url: zip)
-            case .failure(let error): message = "Conversione non riuscita: \(error.localizedDescription)"
+            case .success(let file): exported = ExportedFile(url: file)
+            case .failure(let error): message = "Esportazione non riuscita: \(error.localizedDescription)"
             }
         }
     }

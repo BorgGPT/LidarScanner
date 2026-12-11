@@ -4,3 +4,6 @@ Payload/
 *.ipa
 .DS_Store
 xcuserdata/
+
+# strumenti e file di prova locali
+_strumenti/

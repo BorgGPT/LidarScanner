@@ -16,7 +16,9 @@ enum ModelConverter {
         }
     }
 
-    static func exportOBJZip(from usdz: URL) throws -> URL {
+    /// `enhanceTexture`: passa la texture di colore nel modello di super-risoluzione (TextureEnhancer).
+    /// Se il miglioramento fallisce si tiene la texture originale (l'export non si blocca).
+    static func exportOBJZip(from usdz: URL, enhanceTexture: Bool = false) throws -> URL {
         let base = usdz.deletingPathExtension().lastPathComponent
         let fm = FileManager.default
         let work = fm.temporaryDirectory
@@ -31,8 +33,8 @@ enum ModelConverter {
 
         let objName = "\(safeFileName(base)).obj"
         let mtlName = "\(safeFileName(base)).mtl"
-        var obj = "# LiDAR Scan\nmtllib \(mtlName)\n"
-        var mtl = "# LiDAR Scan\n"
+        var obj = "# Borg does 3D\nmtllib \(mtlName)\n"
+        var mtl = "# Borg does 3D\n"
         var vertexOffset = 1
         var textureIndex = 0
 
@@ -78,7 +80,11 @@ enum ModelConverter {
                     if let texture = property.textureSamplerValue?.texture {
                         textureIndex += 1
                         let file = "\(safeFileName(base))_colore_\(textureIndex).png"
-                        if texture.write(to: folder.appendingPathComponent(file)) {
+                        let fileURL = folder.appendingPathComponent(file)
+                        if texture.write(to: fileURL) {
+                            if enhanceTexture {
+                                try? TextureEnhancer.enhancePNG(at: fileURL, to: fileURL)
+                            }
                             mtl += "Kd 1 1 1\nmap_Kd \(file)\n"
                         } else {
                             mtl += "Kd 0.8 0.8 0.8\n"
