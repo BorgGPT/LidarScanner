@@ -98,6 +98,14 @@ enum ModelConverter {
                 } else {
                     mtl += "Kd 0.8 0.8 0.8\n"
                 }
+                // Normal map (rilievi fini che la mesh ridotta non ha): Blender la importa da map_Bump.
+                if let normalTexture = submesh.material?.property(with: .tangentSpaceNormal)?.textureSamplerValue?.texture {
+                    textureIndex += 1
+                    let file = "\(safeFileName(base))_normale_\(textureIndex).png"
+                    if normalTexture.write(to: folder.appendingPathComponent(file)) {
+                        mtl += "map_Bump -bm 1 \(file)\n"
+                    }
+                }
 
                 obj += "usemtl \(materialName)\n"
                 let indexBuffer = submesh.indexBuffer(asIndexType: .uInt32)

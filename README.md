@@ -31,7 +31,8 @@ si accende solo dopo aver scelto.
 ## In Blender
 - **USDZ**: File → Import → Universal Scene Description, con texture.
 - **OBJ**: estrai lo zip, poi File → Import → Wavefront (.obj); `.mtl` e texture PNG sono accanto all'`.obj`.
-  Per vedere la texture: vista Material Preview.
+  Per vedere la texture: vista Material Preview. La normal map (rilievi fini) arriva come `map_Bump`:
+  Blender la collega da solo, ma va messa l'immagine `_normale_` in spazio colore **Non-Color**.
 - Unità: metri (USDZ/OBJ). Gli STL sono in **millimetri** con Z in alto, pronti per lo slicer.
 
 ## Stampa 3D

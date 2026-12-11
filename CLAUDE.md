@@ -53,6 +53,8 @@ App iOS (SwiftUI + RealityKit Object Capture) per modelli 3D con texture fotogra
 - v0.7 (11/12): guida ai giri (conteggio in completedPasses/flipped del controller, piano in CaptureScreen).
   L'utente ha scartato la vista 3D dei punti (ObjectCapturePointCloudView): "ci giro intorno all'oggetto".
   Oggetto di prova del 11/12 (mouse bianco 5,5x10,6x3,3 cm): solo 2.610 triangoli, dettaglio nella normal map
-  (ignorata dall'export OBJ: proposta di includerla, non ancora decisa).
+  v0.7.1: normal map inclusa nell'OBJ (`map_Bump -bm 1`, da `.tangentSpaceNormal`); verificato in Blender 5.2
+  che diventa un nodo Normal Map tangente, ma l'immagine resta sRGB (va messa Non-Color a mano).
+- Piatto rotante: non supportato da ObjectCaptureSession su iOS 17+ (forum Apple); deciso con l'utente sotto.
 - v0.6 (11/12): nome "Borg does 3D", STL chiuso per stampa, STL originale, OBJ con texture più nitida.
   Scritto da 2 agenti Sonnet su specifiche + revisione; non provato sul telefono.
